@@ -1,0 +1,14 @@
+{
+  "name": "browser-as",
+  "owner": {
+    "name": "tilalis"
+  },
+  "description": "Let Claude drive a browser as an already signed-in user",
+  "plugins": [
+    {
+      "name": "browser-as",
+      "source": "./",
+      "description": "A separate, already signed-in browser for each user or role, each with its own MCP server"
+    }
+  ]
+}

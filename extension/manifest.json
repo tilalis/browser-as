@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "browser-as tab groups",
+  "version": "1.0",
+  "permissions": [
+    "tabGroups"
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm2PbG6/KWOKpTpT3RlchRE/fM7Re3/dyVKbrfRKl5cGXPVCJzkmnahG3y+lBSAP3jbrPtodd43pEZQGqPE29NL2geVHKQR/pZ9NOd04mA2FA93PnpP8D5Ar9q6nujshDkDGBSYAcl/SMFM52kgAeRpdyRhswkhq88Lu//ka0Eg65oWLDOQHXoemLOYGtgD5Tab3U61NsmrdA7ATbnt9bMdn/B7afzJmwXeeXMrjszmpoAZIFxjSDvF/LwMH2fve0UBYAMr6tEL0w23Xjt8JyTYvJXnq74jCzIXIwR5stuBS18dTb5rdG//5HX7qOaioz+xSLgiynjBkoKSp25Hh2zwIDAQAB"
+}

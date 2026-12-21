@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# usage: browser-as                        list the roles that are set up
+#        browser-as <name>                 open that role's browser
+#        browser-as <name> <group> <url>   the same, and print the file that opens <url> in a tab of that role,
+#                                          inside the tab group <group>
+#        browser-as mouse [mode]           show or set how the mouse cursor is drawn in such a tab:
+#                                          animated-mouse (default), jumping-mouse or no-mouse
+#        browser-as scroll [mode]          show or set how such a tab scrolls:
+#                                          smooth-scroll (default) or jumping-scroll
+#        browser-as explain [on|off]       show or set whether Claude says what it is doing in a banner
+#                                          in such a tab: off (default) or on
+SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# Profiles: the folder that SKILL.md passes in (a plugin install, whose own folder is replaced on update),
+# or this folder (a clone into ~/.claude/skills).
+PROFILES="${BROWSER_AS_DATA:-$SKILL_DIR}/profiles"
+NAME=${1:-}
+GROUP=${2:-}
+TAB_URL=${3:-}
+MOUSE=$(cat "$PROFILES/mouse-mode" 2>/dev/null || echo animated-mouse)
+SCROLL=$(cat "$PROFILES/scroll-mode" 2>/dev/null || echo smooth-scroll)
+EXPLAIN=$(cat "$PROFILES/explain-mode" 2>/dev/null || echo off)
+
+list_roles() {
+  for f in "$PROFILES"/*/role; do
+    [[ -f $f ]] && echo "$(basename "$(dirname "$f")"): $(<"$f")"
+  done
+  return 0
+}
+
+if [[ -z $NAME ]]; then
+  list_roles
+  exit 0
+fi
+
+if [[ $NAME == mouse || $NAME == scroll || $NAME == explain ]]; then
+  MODES="animated-mouse jumping-mouse no-mouse"
+  [[ $NAME == scroll ]] && MODES="smooth-scroll jumping-scroll"
+  [[ $NAME == explain ]] && MODES="off on"
+  if [[ -n ${2:-} ]]; then
+    if [[ " $MODES " != *" $2 "* ]]; then
+      echo "usage: browser-as $NAME [${MODES// /|}]" >&2
+      exit 1
+    fi
+    mkdir -p "$PROFILES"
+    echo "$2" > "$PROFILES/$NAME-mode"
+  fi
+  echo "$NAME: $(cat "$PROFILES/$NAME-mode" 2>/dev/null || echo "${MODES%% *}")" # the first mode is the default
+  exit 0
+fi
+
+if [[ ! $NAME =~ ^[a-z0-9][a-z0-9-]*$ || ! -f "$PROFILES/$NAME/cdp-port" ]]; then
+  echo "unknown profile: $NAME. Available:" >&2
+  list_roles >&2
+  exit 1
+fi
+
+if [[ -n $GROUP && ! $TAB_URL =~ ^https?:// ]]; then
+  echo "usage: browser-as <name> <group> <url: http(s)://...>" >&2
+  exit 1
+fi
+
+PORT=$(<"$PROFILES/$NAME/cdp-port")
+URL="http://127.0.0.1:$PORT"
+
+if ! curl -s "$URL/json/version" >/dev/null; then
+  ARGS=(
+    --user-data-dir="$PROFILES/$NAME"
+    --remote-debugging-port="$PORT"
+    --no-first-run --no-default-browser-check
+  )
+  EXTENSION_FLAG="--load-extension=$SKILL_DIR/extension" # for Chromium only: Google Chrome ignores it
+  if [[ $(uname) == Darwin ]]; then
+    APP="/Applications/Chromium.app"
+    if [[ -d $APP ]]; then ARGS+=("$EXTENSION_FLAG"); else APP="/Applications/Google Chrome.app"; fi
+    open -na "$APP" --args "${ARGS[@]}"
+  else
+    # Linux: the first of these that is installed.
+    BIN=$(command -v chromium chromium-browser google-chrome google-chrome-stable | head -n 1)
+    if [[ -z $BIN ]]; then
+      echo "no Chromium or Google Chrome found on PATH" >&2
+      exit 1
+    fi
+    [[ $BIN == *chromium* ]] && ARGS+=("$EXTENSION_FLAG")
+    # Detached, so that the browser outlives this script and the session that ran it.
+    nohup "$BIN" "${ARGS[@]}" >/dev/null 2>&1 &
+    disown
+  fi
+  for i in {1..50}; do
+    curl -s "$URL/json/version" >/dev/null && break
+    sleep 0.2
+  done
+fi
+
+if ! curl -s "$URL/json/version" >/dev/null; then
+  echo "$NAME browser did not open port $PORT" >&2
+  exit 1
+fi
+echo "$NAME browser ready on port $PORT"
+[[ -n $GROUP ]] || exit 0
+
+# browser_run_code_unsafe takes one function and no arguments, and its vm cannot read files,
+# so the group, the url and the mouse mode are written into the file it runs.
+# The browser tools read files only under the directory Claude Code was started in, so the file goes into
+# .playwright-mcp there, where they keep their own logs. A new file each time: sessions run in parallel.
+DIR="$PWD/.playwright-mcp"
+mkdir -p "$DIR"
+find "$DIR" -name 'browser-as.*' -mmin +60 -delete
+FILE=$(mktemp "$DIR/browser-as.XXXXXX")
+{
+  echo "async (page) => {"
+  jq -rn --arg g "$GROUP" --arg u "$TAB_URL" --arg m "$MOUSE" --arg e "$EXPLAIN" '"  const [group, url, mode, explain] = \([$g, $u, $m, $e] | tojson);"'
+  echo "  await ("
+  cat "$SKILL_DIR/scripts/open-tab.js"
+  echo "  )(page, group, url);"
+  if [[ $MOUSE != no-mouse ]]; then
+    echo "  await ("
+    cat "$SKILL_DIR/scripts/mouse.js"
+    echo "  )(page, mode);"
+  fi
+  if [[ $SCROLL == smooth-scroll ]]; then
+    echo "  await ("
+    cat "$SKILL_DIR/scripts/scroll.js"
+    echo "  )(page);"
+  fi
+  echo "  await ("
+  cat "$SKILL_DIR/scripts/explain.js"
+  echo "  )(page, explain === 'on');"
+  echo "  return page.context().myTab.url();"
+  echo "}"
+} > "$FILE"
+echo "mouse: $MOUSE"
+echo "scroll: $SCROLL"
+echo "explain: $EXPLAIN"
+echo "tab script: $FILE"
