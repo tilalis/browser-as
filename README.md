@@ -11,7 +11,7 @@ In Chromium, Claude gets its own tab group per session. In Chrome it only gets a
 
 ## Install
 
-Needs macOS or Linux, Chromium or Google Chrome, Node (`npx`), `curl` and `jq`.
+Needs macOS or Linux, Chromium or Google Chrome, Node 20.10 or later (`npx`), `curl` and `jq`. Recording videos also needs `ffmpeg`.
 
 On Linux the browser must be on `PATH` as `chromium`, `chromium-browser`, `google-chrome` or `google-chrome-stable`, and must be able to read `~/.claude`.
 A snap or Flatpak Chromium cannot: it is confined away from hidden folders in your home directory.
@@ -40,6 +40,7 @@ Then restart Claude Code. Installed as a plugin, the command is `/browser-as:bro
 - Mouse cursor: the tab shows a cursor where Claude's mouse is. `/browser-as mouse animated-mouse` (default, the cursor glides), `jumping-mouse` (it jumps) or `no-mouse` (none).
 - Scrolling: the tab scrolls smoothly so that you can follow it. `/browser-as scroll jumping-scroll` turns that off, `smooth-scroll` back on.
 - Explaining: `/browser-as explain on` makes Claude say what it is doing, step by step, in a banner at the bottom of its tab. It is off by default; `explain off` turns it off again.
+- Video: "record a video of this as `<name>`", with or without the explanations. Claude records its own tab, in the background, and saves an `.mp4` file. In a video the mouse always moves to a place before it clicks there, after the explanation if there is one. This needs `ffmpeg`.
 
 Update the plugin with `/plugin marketplace update browser-as`, or a clone with `git pull`.
 

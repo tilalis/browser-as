@@ -7,8 +7,8 @@ PROFILES="${BROWSER_AS_DATA:-$SKILL_DIR}/profiles" # see scripts/browser-as
 NAME=${1:-}
 LOGIN_URL=${2:-}
 
-if [[ ! $NAME =~ ^[a-z0-9][a-z0-9-]*$ || $NAME =~ ^(mouse|scroll|explain)$ || ! $LOGIN_URL =~ ^https?:// ]]; then
-  echo "usage: setup.sh <name: a-z 0-9 -, not 'mouse', 'scroll' or 'explain'> <login-url: http(s)://...>" >&2
+if [[ ! $NAME =~ ^[a-z0-9][a-z0-9-]*$ || $NAME =~ ^(mouse|scroll|explain|record)$ || ! $LOGIN_URL =~ ^https?:// ]]; then
+  echo "usage: setup.sh <name: a-z 0-9 -, not 'mouse', 'scroll', 'explain' or 'record'> <login-url: http(s)://...>" >&2
   exit 1
 fi
 

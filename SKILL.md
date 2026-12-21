@@ -21,6 +21,7 @@ Arguments: `$ARGUMENTS`. If they start with one of these words, or the user asks
 - `setup` (set up a role, user or login): `${CLAUDE_SKILL_DIR}/reference/setup.md`
 - `remove` (remove a role): `${CLAUDE_SKILL_DIR}/reference/remove.md`
 - `mouse`, `scroll` or `explain` (change how the mouse cursor, scrolling or explaining behaves from now on): `${CLAUDE_SKILL_DIR}/reference/settings.md`
+- a request to record a video of what you do in the browser, with or without explanations: `${CLAUDE_SKILL_DIR}/reference/record.md`, and follow it together with **Use a role**
 
 ## Use a role
 
@@ -30,7 +31,7 @@ Arguments: `$ARGUMENTS`. If they start with one of these words, or the user asks
 3. From the directory Claude Code was started in, run `BROWSER_AS_DATA="${CLAUDE_PLUGIN_DATA}" bash "${CLAUDE_SKILL_DIR}/scripts/browser-as" <name> "<group>" <url>`. It opens the browser, or does nothing if it is already open, and prints the settings (`mouse`, `scroll`, `explain`) and the path of a tab script.
    The browser tools can read that script only under the start directory. If they refuse it, run the command again from there.
 4. Load the `mcp__browser-<name>__*` tools with ToolSearch and use only those for this role.
-5. Open your tab: call `browser_run_code_unsafe` with `filename` set to the tab script path, and no `code`. The tab opens in the background inside that group (no group in Google Chrome), reuses the empty tab if the browser has just been opened, shows the mouse cursor and scrolls smoothly. It is kept as `page.context().myTab`.
+5. Open your tab: call `browser_run_code_unsafe` with `filename` set to the tab script path, and no `code`. The tab opens in the background inside that group (no group in Google Chrome), reuses the empty tab if the browser has just been opened, shows the mouse cursor and scrolls smoothly. It is kept as `page.context().myTab`. The script returns its `url` and `tab`, the id that recording a video needs.
 6. Do every later step with `browser_run_code_unsafe` on `page.context().myTab`: `.click()`, `.fill()`, `.locator('body').ariaSnapshot()`, `.screenshot()`. The other `browser_*` tools act on whichever tab is current, which is usually someone else's.
    If step 3 printed `explain: on`, or the user asked you to explain what you do as you go, first read `${CLAUDE_SKILL_DIR}/reference/explain.md` and follow it.
    The tab scrolls smoothly. Screenshots wait for the glide to end; code of yours that reads positions straight after a scroll must first `await page.context().myTab.evaluate(() => window.__browserAsScrollSettled?.())`.

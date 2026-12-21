@@ -60,4 +60,31 @@ async (page, mode) => {
 
   await tab.addInitScript(cursor, mode); // every later document of this tab, and of no other tab
   await Promise.all(tab.frames().map((frame) => frame.evaluate(cursor, mode).catch(() => {}))); // the ones already loaded
+
+  // While a video is recorded (tab.recording, which reference/record.md sets), a click first moves the mouse to
+  // its place and waits until the viewer has seen the cursor arrive. Playwright alone clicks while it still glides.
+  const ARRIVE = 400;
+  const click = tab.mouse.click.bind(tab.mouse);
+  tab.mouse.click = async (x, y, options) => {
+    if (tab.recording) {
+      await tab.mouse.move(x, y);
+      await tab.waitForTimeout(ARRIVE);
+    }
+    return click(x, y, options);
+  };
+  // Locators are made anew for each call, so theirs are wrapped on the class, once for this MCP server.
+  const Locator = Object.getPrototypeOf(tab.locator('html'));
+  if (!Locator.browserAsClick) {
+    Locator.browserAsClick = true;
+    for (const name of ['click', 'dblclick', 'check', 'uncheck']) {
+      const original = Locator[name];
+      Locator[name] = async function (options) {
+        if (this.page().recording) {
+          await this.hover({ position: options?.position, force: options?.force });
+          await this.page().waitForTimeout(ARRIVE);
+        }
+        return original.call(this, options);
+      };
+    }
+  }
 }

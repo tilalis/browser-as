@@ -9,6 +9,9 @@
 #                                          smooth-scroll (default) or jumping-scroll
 #        browser-as explain [on|off]       show or set whether Claude says what it is doing in a banner
 #                                          in such a tab: off (default) or on
+#        browser-as record <name> <tab id> <file.mp4>   start to record a video of that tab (needs ffmpeg);
+#                                          the tab script returns the tab id
+#        browser-as record stop <file.mp4>   stop, and write the video
 SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # Profiles: the folder that SKILL.md passes in (a plugin install, whose own folder is replaced on update),
 # or this folder (a clone into ~/.claude/skills).
@@ -45,6 +48,61 @@ if [[ $NAME == mouse || $NAME == scroll || $NAME == explain ]]; then
     echo "$2" > "$PROFILES/$NAME-mode"
   fi
   echo "$NAME: $(cat "$PROFILES/$NAME-mode" 2>/dev/null || echo "${MODES%% *}")" # the first mode is the default
+  exit 0
+fi
+
+if [[ $NAME == record ]]; then
+  OUT=${*: -1}
+  FRAMES="$OUT.frames"
+  if [[ $# == 3 && $2 == stop ]]; then
+    if [[ ! -d $FRAMES ]]; then
+      echo "no recording is running for $OUT" >&2
+      exit 1
+    fi
+    touch "$FRAMES/stop"
+    for i in {1..50}; do
+      grep -q STOPPED "$FRAMES/log" && break
+      sleep 0.2
+    done
+    if [[ ! -f $FRAMES/list.txt ]]; then
+      echo "nothing was recorded: $(<"$FRAMES/log")" >&2
+      rm -rf "${FRAMES:?}"
+      exit 1
+    fi
+    # yuv420p and even sizes: without them QuickTime and browsers do not play the file.
+    ffmpeg -y -loglevel error -f concat -safe 0 -i "$FRAMES/list.txt" \
+      -vf 'scale=trunc(iw/2)*2:trunc(ih/2)*2' -pix_fmt yuv420p "$OUT" || exit 1
+    rm -rf "${FRAMES:?}"
+    echo "video: $OUT"
+    exit 0
+  fi
+  if [[ $# != 4 || $OUT != /*.mp4 || ! -f "$PROFILES/$2/cdp-port" ]]; then
+    echo "usage: browser-as record <name> <tab id> </absolute/path/file.mp4>" >&2
+    echo "       browser-as record stop </absolute/path/file.mp4>" >&2
+    exit 1
+  fi
+  if ! command -v ffmpeg >/dev/null; then
+    echo "recording needs ffmpeg, which is not installed" >&2
+    exit 1
+  fi
+  if ! mkdir "$FRAMES"; then
+    echo "a recording to $OUT is running, or $FRAMES is left from one: stop it or delete that folder" >&2
+    exit 1
+  fi
+  # Detached, so that the recorder outlives this script.
+  nohup node --experimental-websocket "$SKILL_DIR/scripts/record.mjs" "$(<"$PROFILES/$2/cdp-port")" "$3" "$FRAMES" \
+    > "$FRAMES/log" 2>&1 &
+  disown
+  for i in {1..25}; do
+    grep -q RECORDING "$FRAMES/log" && break
+    sleep 0.2
+  done
+  if ! grep -q RECORDING "$FRAMES/log"; then
+    echo "recording did not start: $(<"$FRAMES/log")" >&2
+    rm -rf "${FRAMES:?}"
+    exit 1
+  fi
+  echo "recording to $OUT"
   exit 0
 fi
 
@@ -125,8 +183,13 @@ FILE=$(mktemp "$DIR/browser-as.XXXXXX")
   echo "  await ("
   cat "$SKILL_DIR/scripts/explain.js"
   echo "  )(page, explain === 'on');"
-  echo "  return page.context().myTab.url();"
-  echo "}"
+  # The tab id is for "browser-as record".
+  cat <<'JS'
+  const tab = page.context().myTab;
+  const { targetInfo } = await (await page.context().newCDPSession(tab)).send('Target.getTargetInfo');
+  return { url: tab.url(), tab: targetInfo.targetId };
+}
+JS
 } > "$FILE"
 echo "mouse: $MOUSE"
 echo "scroll: $SCROLL"
